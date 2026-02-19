@@ -1,5 +1,7 @@
 # Smokescreen [![Test](https://github.com/stripe/smokescreen/workflows/Test/badge.svg?branch=master&event=push)](https://github.com/stripe/smokescreen/actions?query=workflow%3ATest+branch%3Amaster) [![Coverage Status](https://coveralls.io/repos/github/stripe/smokescreen/badge.svg?branch=master)](https://coveralls.io/github/stripe/smokescreen?branch=master)
 
+> **Package Documentation:** [CLI](cmd/README.md) | [Core Proxy](pkg/smokescreen/README.md) | [ACL](pkg/smokescreen/acl/v1/README.md) | [Connection Tracking](pkg/smokescreen/conntrack/README.md) | [Metrics](pkg/smokescreen/metrics/README.md) | [Host/Port](pkg/smokescreen/hostport/README.md) | [Einhorn](internal/einhorn/README.md)
+
 Smokescreen is a HTTP CONNECT proxy. It proxies most traffic from Stripe to the
 external world (e.g., webhooks).
 
@@ -24,6 +26,41 @@ ACL.
 By default, Smokescreen will identify clients by the "common name" in the TLS
 certificate they present, if any. The client identification function can also
 be easily replaced; more on this in the usage section.
+
+## Architecture Overview
+
+Smokescreen is organized into several packages, each with its own detailed README:
+
+```
+smokescreen/
+├── main.go                              # Entry point
+├── cmd/                                 # CLI flag parsing and config builder
+│   └── README.md                        # ← CLI documentation
+├── pkg/smokescreen/                     # Core proxy engine
+│   ├── README.md                        # ← Proxy internals, request lifecycle, IP classification
+│   ├── acl/v1/                          # Hostname-based access control
+│   │   └── README.md                    # ← ACL decision engine, policies, YAML format
+│   ├── conntrack/                       # Connection lifecycle tracking
+│   │   └── README.md                    # ← InstrumentedConn, idle detection, graceful shutdown
+│   ├── metrics/                         # StatsD and Prometheus backends
+│   │   └── README.md                    # ← Complete metric reference, backend details
+│   └── hostport/                        # Hostname normalization (Punycode, validation)
+│       └── README.md                    # ← Parsing functions, normalization rules
+├── internal/einhorn/                    # Einhorn socket handoff for zero-downtime deploys
+│   └── README.md                        # ← Worker protocol, listener inheritance
+└── Development.md                       # Running and testing locally
+```
+
+**How a request flows through the system:**
+
+1. A client connects (optionally over mTLS) and sends a proxy request
+2. The [CLI](cmd/README.md) package builds the `Config` that controls all behavior
+3. The [core proxy](pkg/smokescreen/README.md) extracts the client's role from their TLS certificate
+4. The [ACL system](pkg/smokescreen/acl/v1/README.md) decides if that role can access the destination
+5. The [hostport](pkg/smokescreen/hostport/README.md) package normalizes the hostname to Punycode
+6. DNS resolves the destination, and the IP is classified (private ranges are blocked)
+7. For CONNECT tunnels, the connection is wrapped by [conntrack](pkg/smokescreen/conntrack/README.md) for lifecycle tracking
+8. [Metrics](pkg/smokescreen/metrics/README.md) are emitted at every stage via StatsD or Prometheus
 
 ## Dependencies
 
